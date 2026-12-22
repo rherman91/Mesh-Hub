@@ -1,0 +1,18 @@
+MESH HUB 0.1.6
+Portable Meshtastic configuration for Windows x64
+
+1. Extract the entire Windows ZIP to a writable folder.
+2. Double-click Mesh Hub.exe. Keep the Runtime folder with it.
+3. Open README.md for the full guide to every screen and workflow.
+4. Try Radio setup > Demo radio > Start demo to practice offline.
+
+To upgrade, close the old app and copy its data folder beside the
+new Mesh Hub.exe. Keep backup and profile export files you stored
+separately.
+
+New in 0.1.6
+  Channel-only changes are sent slot by slot and verified without asking
+  the radio to reboot. For MQTT writes, Mesh Hub waits for fresh radio
+  configuration after restart and confirms the settings directly.
+  In Save clone profile, open MQTT and use Include to copy credentials.
+  See README.md for the complete channel, MQTT, and cloning walkthrough.
