@@ -1,0 +1,17 @@
+MESH HUB 0.1.8
+Portable Meshtastic configuration for Windows x64
+
+1. Extract the entire Windows ZIP to a writable folder.
+2. Double-click Mesh Hub.exe. Keep the Runtime folder with it.
+3. Open README.md for the full guide to every screen and workflow.
+4. Try Radio setup > Demo radio > Start demo to practice offline.
+
+To upgrade, close the old app and copy its data folder beside the
+new Mesh Hub.exe. Keep backup and profile export files you stored
+separately.
+
+New in 0.1.8
+  USB channel reads retry a missed firmware reply. If the direct channel
+  read still times out, Mesh Hub checks two matching configuration reports
+  and a live reply for device settings before it proceeds.
+  See README.md for USB timing, verification, and troubleshooting.
