@@ -1,56 +1,14 @@
-name: Windows installer
-
-on:
-  workflow_dispatch:
-  pull_request:
-    paths:
-      - ".github/workflows/windows-installer.yml"
-      - "packaging/windows/**"
-      - "source/v0.1.8/**"
-
-permissions:
-  contents: read
-
-jobs:
-  build:
-    runs-on: windows-2022
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: "3.13"
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
-        with:
-          go-version: "1.25.x"
-          cache: false
-      - name: Build and verify installer
-        shell: pwsh
-        run: |
-          $source = Join-Path $PWD 'source/v0.1.8'
-          $version = python -c "import sys; sys.path.insert(0, sys.argv[1]); from meshhub import VERSION; print(VERSION)" $source
-          $output = Join-Path $env:RUNNER_TEMP 'mesh-hub-output'
-          python "$source/build_windows.py" --output $output --cache "$env:RUNNER_TEMP/mesh-hub-cache"
-          if ($LASTEXITCODE) { throw 'Windows bundle build failed' }
-          $staging = Join-Path $env:RUNNER_TEMP 'mesh-hub-stage'
-          Expand-Archive -LiteralPath "$output/Mesh-Hub-$version-Windows-x64.zip" -DestinationPath $staging
-          $payload = Join-Path $staging "Mesh Hub $version"
-          $launcher = Get-Item -LiteralPath "$payload/Mesh Hub.exe"
-          if ($launcher.VersionInfo.ProductName -ne 'Mesh Hub' -or $launcher.VersionInfo.ProductVersion -ne $version) {
-            throw 'Launcher version metadata is missing or incorrect'
-          }
-          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
-          & $compiler "/DMeshHubVersion=$version" "/DPayload=$payload" "/O$output" 'packaging/windows/MeshHub.iss'
-          if ($LASTEXITCODE) { throw 'Installer compilation failed' }
-          $installDir = Join-Path $env:RUNNER_TEMP 'mesh-hub-install'
-          $installer = Join-Path $output "Mesh-Hub-$version-Windows-x64-Setup.exe"
-          $install = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$installDir`"" -WindowStyle Hidden -Wait -PassThru
-          if ($install.ExitCode -or !(Test-Path -LiteralPath "$installDir/Runtime/pythonw.exe") -or !(Test-Path -LiteralPath "$installDir/Mesh Hub.exe")) {
-            throw 'Installer failed to install the launcher and runtime'
-          }
-          $uninstall = Start-Process -FilePath "$installDir/unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru
-          if ($uninstall.ExitCode -or (Test-Path -LiteralPath "$installDir/Mesh Hub.exe")) {
-            throw 'Installer removal check failed'
-          }
+Û^š›bh¥êß¢¹­…â'ŠØš–,ŞçÚº[C®+Ş²Š^­«b¢z'¶…ŠW’ÊË^ššè¾'^­ö¢•ç[˜[YNˆÚ[™İÜÈ[œİ[\‚‚›Û‚ˆÛÜšÙ›İ×Ù\Ü]Ú‚ˆ[Ü™\]Y\İ‚ˆ]Î‚ˆH‹™Ú]X‹İÛÜšÙ›İÜËİÚ[™İÜËZ[œİ[\‹[[‚ˆHœXÚØYÚ[™ËİÚ[™İÜËÊŠˆ‚ˆHœÛİ\˜ÙKİŒŒKÊŠˆ‚‚œ\›Z\ÜÚ[ÛœÎ‚ˆÛÛ[Îˆ™XY‚š›ØœÎ‚ˆZ[‚ˆ[œË[ÛˆÚ[™İÜËLŒŒ‚ˆ[Y[İ][Z[]\ÎˆŒˆİ\Î‚ˆH\Ù\ÎˆXİ[ÛœËØÚXÚÛİ]LYNMŒLÌÍLNÎÎLÍ˜ÙŒÎXYÍÌŒˆÈˆÚ]‚ˆ\œÚ\İXÜ™Y[X[Îˆ˜[ÙBˆH\Ù\ÎˆXİ[ÛœËÜÙ]\\]ÛL˜YX™NMLXLŒLÙMXMÌÙMMŒ™LM™ÌHÈBˆÚ]‚ˆ]Û‹]™\œÚ[ÛˆŒËŒLÈ‚ˆH\Ù\ÎˆXİ[ÛœËÜÙ]\YÛĞŒMN˜ŒLYMØX™MØÌMLXXMÍLX˜Y™ˆÈBˆÚ]‚ˆÛË]™\œÚ[ÛˆŒKŒK‚ˆØXÚNˆ˜[ÙBˆH˜[YNˆZ[[™™\šYH[œİ[\‚ˆÚ[ˆÜÚˆ[ˆˆ	Ûİ\˜ÙHH›Ú[‹T]	Ñ	ÜÛİ\˜ÙKİŒŒK	Âˆ	™\œÚ[ÛˆH]ÛˆXÈš[\ÜŞ\ÎÈŞ\Ëœ]š[œÙ\
+Ş\Ë˜\™İ–ÌWJNÈœ›ÛHY\ÚXˆ[\Ü‘T”ÒSÓÈš[
+‘T”ÒSÓŠHˆ	Ûİ\˜ÙBˆ	İ]]H›Ú[‹T]	[”•S“‘T—ÕST	ÛY\ÚZX‹[İ]]	Âˆ]Ûˆ‰Ûİ\˜ÙKØZ[İÚ[™İÜËœHˆK[İ]]	İ]]KXØXÚH‰[”•S“‘T—ÕSTÛY\ÚZX‹XØXÚH‚ˆYˆ
+	TÕVUÓÑJHÈ›İÈ	ÕÚ[™İÜÈ[™HZ[˜Z[Y	ÈBˆ	İYÚ[™ÈH›Ú[‹T]	[”•S“‘T—ÕST	ÛY\ÚZX‹\İYÙIÂˆ^[™P\˜Ú]™HS]\˜[]‰İ]]ÓY\ÚRX‹I™\œÚ[Û‹UÚ[™İÜË^š\ˆQ\İ[˜][Û”]	İYÚ[™Âˆ	^[ØYH›Ú[‹T]	İYÚ[™È“Y\ÚXˆ	™\œÚ[Ûˆ‚ˆ	][˜Ú\ˆHÙ]R][HS]\˜[]‰^[ØYÓY\ÚX‹™^H‚ˆYˆ
+	][˜Ú\‹•™\œÚ[Û’[™›Ë”›ÙXİ˜[YH[™H	ÓY\ÚX‰È[Üˆ	][˜Ú\‹•™\œÚ[Û’[™›Ë”›ÙXİ™\œÚ[Ûˆ[™H	™\œÚ[ÛŠHÂˆ›İÈ	Ó][˜Ú\ˆ™\œÚ[ÛˆY]Y]H\ÈZ\ÜÚ[™ÈÜˆ[˜ÛÜœ™Xİ	ÂˆBˆ	ÛÛ\[\ˆH›Ú[‹T]	Ù[”›ÙÜ˜[Qš[\ÊŠ_H	Ò[››ÈÙ]\‹ÒTĞĞË™^IÂˆ	ˆ	ÛÛ\[\ˆ‹ÑY\ÚX•™\œÚ[ÛI™\œÚ[Ûˆˆ‹Ñ^[ØYI^[ØYˆ‹ÓÉİ]]ˆ	ÜXÚØYÚ[™ËİÚ[™İÜËÓY\ÚX‹š\ÜÉÂˆYˆ
+	TÕVUÓÑJHÈ›İÈ	Ò[œİ[\ˆÛÛ\[][Ûˆ˜Z[Y	ÈBˆ	[œİ[\ˆH›Ú[‹T]	[”•S“‘T—ÕST	ÛY\ÚZX‹Z[œİ[	Âˆ	[œİ[\ˆH›Ú[‹T]	İ]]“Y\ÚRX‹I™\œÚ[Û‹UÚ[™İÜË^TÙ]\™^H‚ˆ	[œİ[Hİ\T›ØÙ\ÜÈQš[T]	[œİ[\ˆP\™İ[Y[\İ‹Õ‘T–TÒSS•ÔÕT‘TÔÓTÑĞ“ÖTÈÓ“Ô‘TÕT•ÑTX‰[œİ[\˜ˆˆUÚ[™İÔİ[HY[ˆUØZ]T\ÜÕBˆYˆ
+	[œİ[‘^]ÛÙH[ÜˆJ\İT]S]\˜[]‰[œİ[\‹Ô[[YKÜ]ÛË™^HŠH[ÜˆJ\İT]S]\˜[]‰[œİ[\‹ÓY\ÚX‹™^HŠJHÂˆ›İÈ	Ò[œİ[\ˆ˜Z[YÈ[œİ[H][˜Ú\ˆ[™[[YIÂˆBˆ	Û[ÚÙT™\İ[H›Ú[‹T]	[”•S“‘T—ÕST	ÛY\ÚZX‹\Û[ÚÙK	Âˆ	\Hİ\T›ØÙ\ÜÈQš[T]‰[œİ[\‹ÓY\ÚX‹™^HˆP\™İ[Y[\İ‹K\Û[ÚÙK]\İ‰Û[ÚÙT™\İ[ˆˆUÚ[™İÔİ[HY[ˆT\ÜÕBˆYˆ
+I\•ØZ]›Ü‘^]
+Ì
+JHÂˆ	ˆ\ÚÚÚ[™^HÔQ	\’YÕÑ‚ˆ›İÈ	Ò[œİ[Y\Y›İš[š\Ú]È[[ÈÚXÚÈÚ][ˆÌÙXÛÛ™ÉÂˆBˆYˆ
+	\‘^]ÛÙH[ÜˆJ\İT]S]\˜[]	Û[ÚÙT™\İ[
+JHÂˆ›İÈ	Ò[œİ[Y\˜Z[YÈ][˜Ú[™™\šYHH[[È˜Y[È™XYX˜XÚÉÂˆBˆÙ]PÛÛ[S]\˜[]	Û[ÚÙT™\İ[ˆ	[š[œİ[Hİ\T›ØÙ\ÜÈQš[T]‰[œİ[\‹İ[š[œÌ™^HˆP\™İ[Y[\İ	ËÕ‘T–TÒSS•ÔÕT‘TÔÓTÑĞ“ÖTÈÓ“Ô‘TÕT•	ÈUÚ[™İÔİ[HY[ˆUØZ]T\ÜÕBˆYˆ
+	[š[œİ[‘^]ÛÙH[Üˆ
+\İT]S]\˜[]‰[œİ[\‹ÓY\ÚX‹™^HŠJHÂˆ›İÈ	Ò[œİ[\ˆ™[[İ˜[ÚXÚÈ˜Z[Y	ÂˆB
