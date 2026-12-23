@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -79,8 +80,25 @@ def build(cache: Path, output: Path, go: str) -> None:
 
         launcher = top / "launcher"
         shutil.copytree(SOURCE / "launcher", launcher, ignore=IGNORE)
-        subprocess.run([go, "run", "github.com/akavel/rsrc@v0.10.2", "-ico", "mesh-hub.ico",
-                        "-o", "mesh-hub_windows_amd64.syso"], cwd=launcher, check=True)
+        major, minor, patch = map(int, VERSION.split("."))
+        file_version = {"Major": major, "Minor": minor, "Patch": patch, "Build": 0}
+        version_info = {
+            "FixedFileInfo": {"FileVersion": file_version, "ProductVersion": file_version},
+            "StringFileInfo": {
+                "FileDescription": "Mesh Hub",
+                "FileVersion": VERSION,
+                "OriginalFilename": "Mesh Hub.exe",
+                "ProductName": "Mesh Hub",
+                "ProductVersion": VERSION,
+            },
+            "VarFileInfo": {"Translation": {"LangID": "0409", "CharsetID": "04B0"}},
+            "IconPath": "mesh-hub.ico",
+        }
+        (launcher / "versioninfo.json").write_text(json.dumps(version_info), encoding="utf-8")
+        subprocess.run([go, "run",
+                        "github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.5.0",
+                        "-64", "-o", "mesh-hub_windows_amd64.syso"],
+                       cwd=launcher, check=True)
         env = dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0")
         subprocess.run([go, "build", "-buildvcs=false", "-trimpath", "-ldflags", "-H=windowsgui -s -w",
                         "-o", str(release / "Mesh Hub.exe"), "."], cwd=launcher, env=env, check=True)

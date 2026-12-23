@@ -1,0 +1,121 @@
+name: Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/windows-installer.yml"
+      - "packaging/windows/**"
+      - "source/v0.1.8/**"
+  pull_request:
+    paths:
+      - ".github/workflows/windows-installer.yml"
+      - "packaging/windows/**"
+      - "source/v0.1.8/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.25.x"
+          cache: false
+      - name: Build and verify installer
+        shell: pwsh
+        run: |
+          $source = Join-Path $PWD 'source/v0.1.8'
+          $version = python -c "import sys; sys.path.insert(0, sys.argv[1]); from meshhub import VERSION; print(VERSION)" $source
+          $output = Join-Path $env:RUNNER_TEMP 'mesh-hub-output'
+          python "$source/build_windows.py" --output $output --cache "$env:RUNNER_TEMP/mesh-hub-cache"
+          if ($LASTEXITCODE) { throw 'Windows bundle build failed' }
+          $staging = Join-Path $env:RUNNER_TEMP 'mesh-hub-stage'
+          Expand-Archive -LiteralPath "$output/Mesh-Hub-$version-Windows-x64.zip" -DestinationPath $staging
+          $payload = Join-Path $staging "Mesh Hub $version"
+          $launcher = Get-Item -LiteralPath "$payload/Mesh Hub.exe"
+          if ($launcher.VersionInfo.ProductName -ne 'Mesh Hub' -or $launcher.VersionInfo.ProductVersion -ne $version) {
+            throw 'Launcher version metadata is missing or incorrect'
+          }
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          & $compiler "/DMeshHubVersion=$version" "/DPayload=$payload" "/O$output" 'packaging/windows/MeshHub.iss'
+          if ($LASTEXITCODE) { throw 'Installer compilation failed' }
+          $installDir = Join-Path $env:RUNNER_TEMP 'mesh-hub-install'
+          $installer = Join-Path $output "Mesh-Hub-$version-Windows-x64-Setup.exe"
+          $install = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$installDir`"" -WindowStyle Hidden -Wait -PassThru
+          if ($install.ExitCode -or !(Test-Path -LiteralPath "$installDir/Runtime/pythonw.exe") -or !(Test-Path -LiteralPath "$installDir/Mesh Hub.exe")) {
+            throw 'Installer failed to install the launcher and runtime'
+          }
+          $smokeResult = Join-Path $env:RUNNER_TEMP 'mesh-hub-smoke.txt'
+          $app = Start-Process -FilePath "$installDir/Mesh Hub.exe" -ArgumentList "--smoke-test `"$smokeResult`"" -WindowStyle Hidden -PassThru
+          if (!$app.WaitForExit(30000)) {
+            & taskkill.exe /PID $app.Id /T /F
+            throw 'Installed app did not finish its demo check within 30 seconds'
+          }
+          if ($app.ExitCode -or !(Test-Path -LiteralPath $smokeResult)) {
+            throw 'Installed app failed to launch and verify a demo radio read-back'
+          }
+          Get-Content -LiteralPath $smokeResult
+          $uninstall = Start-Process -FilePath "$installDir/unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru
+          if ($uninstall.ExitCode -or (Test-Path -LiteralPath "$installDir/Mesh Hub.exe")) {
+            throw 'Installer removal check failed'
+          }
+          $asset = Split-Path -Leaf $installer
+          $digest = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$digest  $asset" | Set-Content -LiteralPath "$output/$asset.sha256" -Encoding ascii
+      - name: Stage verified release files
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mesh-hub-0.1.8-installer
+          path: |
+            ${{ runner.temp }}/mesh-hub-output/Mesh-Hub-0.1.8-Windows-x64-Setup.exe
+            ${{ runner.temp }}/mesh-hub-output/Mesh-Hub-0.1.8-Windows-x64-Setup.exe.sha256
+          if-no-files-found: error
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: mesh-hub-v0.1.8-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: mesh-hub-0.1.8-installer
+      - name: Publish the verified v0.1.8 installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_COMMIT: ${{ github.sha }}
+        run: |
+          if gh release view v0.1.8 >/dev/null 2>&1; then
+            echo 'v0.1.8 already exists.'
+            exit 0
+          fi
+
+          installer=Mesh-Hub-0.1.8-Windows-x64-Setup.exe
+          sha256sum --check "$installer.sha256"
+          gh release create v0.1.8 "$installer" "$installer.sha256" \
+            --target "$RELEASE_COMMIT" --latest --title 'Mesh Hub v0.1.8 Windows installer' --notes-file - <<'NOTES'
+          Download **Mesh-Hub-0.1.8-Windows-x64-Setup.exe** from Assets. It includes the Python runtime, installs for the current user, and adds Mesh Hub to the Start menu.
+
+          GitHub Actions built the installer, installed it on Windows, launched Mesh Hub, verified demo radio read-back, and uninstalled it. Physical radio operation was outside this check.
+
+          This build is unsigned and Windows may show a reputation warning. If security software reports a named threat, leave the file quarantined. The SHA-256 file identifies the verified download.
+
+          [Source and build instructions](https://github.com/rherman91/Mesh-Hub/tree/v0.1.8/source/v0.1.8)
+          NOTES
